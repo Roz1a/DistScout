@@ -13,8 +13,9 @@ import unicodedata
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 from contextlib import nullcontext
+from distscout_js import javascript
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 MAX_FILE = 4 * 1024**2
 MAX_TOTAL = 64 * 1024**2
 CSS = re.compile(r"""(?i)url\(\s*['"]?([^'")]+?)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
@@ -39,12 +40,17 @@ class Page(HTMLParser):
     def __init__(self):
         super().__init__()
         self.refs = []
+        self.scripts = []
+        self.script = False
         self.base = None
         self.in_style = False
 
     def handle_starttag(self, tag, attrs):
         data = dict(attrs)
         line = self.getpos()[0]
+        if tag == "script":
+            self.script = not data.get("src") and (data.get("type") or "").lower() in (
+                "", "module", "application/javascript", "text/javascript")
         if tag == "base" and self.base is None:
             self.base = data.get("href")
         if tag == "style":
@@ -63,10 +69,14 @@ class Page(HTMLParser):
                 self.refs.append((line, value))
 
     def handle_endtag(self, tag):
+        if tag == "script":
+            self.script = False
         if tag == "style":
             self.in_style = False
 
     def handle_data(self, data):
+        if self.script:
+            self.scripts.append((self.getpos()[0], data))
         if self.in_style:
             self.refs.extend(styles(data, self.getpos()[0]))
 
@@ -131,7 +141,7 @@ def scan(target, required=()):
                 report("REQUIRED", name, "Required file is missing")
 
         for name, item in sorted(files.items()):
-            if not name.lower().endswith((".html", ".htm", ".css")):
+            if not name.lower().endswith((".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".jsx")):
                 continue
             with (archive.open(item) if archive else item.open("rb")) as source:
                 raw = source.read(MAX_FILE + 1)
@@ -140,7 +150,12 @@ def scan(target, required=()):
                 raise ValueError("Text limit exceeded at " + name)
             text = raw.decode("utf-8-sig")
             base = posixpath.dirname(name)
-            if name.lower().endswith(".css"):
+            def js_issue(code, detail, line, warning=False):
+                report(code, name, detail, line, warning)
+
+            if name.lower().endswith((".js", ".mjs", ".cjs", ".jsx")):
+                refs = javascript(text, js_issue)
+            elif name.lower().endswith(".css"):
                 refs = styles(text)
             else:
                 page = Page()
@@ -154,8 +169,10 @@ def scan(target, required=()):
                         continue
                     if prefix.path:
                         base = posixpath.dirname(posixpath.join(base, unquote(prefix.path))).lstrip("/")
+                for first, script in page.scripts:
+                    refs.extend(javascript(script, js_issue, first, base))
             checked += 1
-            for line, value in refs:
+            for line, value, *modes in refs:
                 value = value.strip()
                 if LOCAL.match(value):
                     report("LOCAL_PATH", name, "Replace machine-specific URL with a relative path", line)
@@ -171,13 +188,19 @@ def scan(target, required=()):
                 if resolved == ".." or resolved.startswith("../"):
                     report("OUTSIDE", name, resolved, line)
                 elif resolved not in files:
-                    matches = index.get(key(resolved))
+                    candidates = [resolved]
+                    if modes == ["commonjs"]:
+                        for suffix in (".js", ".json", ".node"):
+                            candidates.extend([resolved + suffix, resolved + "/index" + suffix])
+                        if any(candidate in files for candidate in candidates):
+                            continue
+                    matches = next((index[key(c)] for c in candidates if key(c) in index), None)
                     if matches:
                         report("CASE", name, resolved + " -> " + sorted(matches)[0], line)
                     else:
                         report("MISSING", name, resolved, line)
     if not checked:
-        report("NO_WEB", ".", "No HTML or CSS checked", warning=True)
+        report("NO_WEB", ".", "No HTML, CSS or JavaScript checked", warning=True)
     issues.sort(key=lambda i: (i["path"], i["line"], i["code"], i["detail"]))
     return dict(version=VERSION, files=len(files), checked=checked, external=external,
                 errors=sum(i["level"] == "error" for i in issues), findings=issues)
@@ -203,7 +226,7 @@ def main(argv=None):
         for entry in result["findings"]:
             message = "{level} {code} {path}:{line}  {detail}".format(**entry)
             print("".join(c if c.isprintable() else repr(c)[1:-1] for c in message))
-        print("{files} files | {checked} HTML/CSS | {external} non-local URLs skipped | {errors} errors".format(**result))
+        print("{files} files | {checked} HTML/CSS/JS | {external} non-local URLs skipped | {errors} errors".format(**result))
     return int(bool(result["errors"] or (args.strict and result["findings"])))
 
 

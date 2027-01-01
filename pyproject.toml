@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "distscout"
+version = "0.2.0"
+description = "Inspect web release folders and ZIPs for missing assets and broken JavaScript imports"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["tree-sitter>=0.25.2,<0.26", "tree-sitter-javascript==0.25.0"]
+keywords = ["javascript", "release", "assets", "zip", "ci"]
+
+[project.urls]
+Source = "https://github.com/Roz1a/DistScout"
+Issues = "https://github.com/Roz1a/DistScout/issues"
+
+[project.scripts]
+distscout = "distscout:main"
+
+[project.gui-scripts]
+distscout-gui = "distscout_ui:main"
+
+[tool.setuptools]
+py-modules = ["distscout", "distscout_js", "distscout_ui"]
