@@ -1,0 +1,23 @@
+name: Publish verified wheel to PyPI
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.0 -D packages -p '*.whl' -p '*.tar.gz' -p SHA256SUMS
+          cd packages
+          sha256sum --check --ignore-missing SHA256SUMS
+          mkdir ../dist
+          mv *.whl *.tar.gz ../dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
