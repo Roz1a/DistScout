@@ -1,10 +1,10 @@
-"""ReleaseGuard desktop viewer."""
+"""DistScout desktop viewer."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-from releaseguard import scan, VERSION
+from distscout import scan, VERSION
 
 
 def rows(report, search):
@@ -20,13 +20,13 @@ class Viewer:
         self.root = root
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.report = None
-        root.title("ReleaseGuard " + VERSION)
+        root.title("DistScout " + VERSION)
         root.geometry("1000x580")
         root.minsize(720, 400)
         root.configure(bg="#101c29")
         top = tk.Frame(root, bg="#101c29", padx=20, pady=18)
         top.pack(fill="x")
-        tk.Label(top, text="ReleaseGuard", font=("Helvetica", 19, "bold"),
+        tk.Label(top, text="DistScout", font=("Helvetica", 19, "bold"),
                  bg="#101c29", fg="#72e4c4").pack(side="left")
         self.buttons = []
         for title, action in [("Save JSON", self.save), ("Open ZIP", self.zip),

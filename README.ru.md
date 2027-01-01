@@ -1,6 +1,6 @@
-# ReleaseGuard 0.1.0
+# DistScout 0.1.0
 
-Локальная проверка папок и ZIP со статическими сайтами и веб-играми. Нужен Python 3.11 или новее. Распакуйте архив и откройте терминал в папке ReleaseGuard.
+Локальная проверка папок и ZIP со статическими сайтами и веб-играми. Нужен Python 3.11 или новее. Распакуйте архив и откройте терминал в папке DistScout.
 
 На Windows запустите окно двойным щелчком по Start.cmd или командой `py -3 gui.py`. На macOS и Linux используйте `python3 gui.py`. Для окна нужен Tkinter. Консоль работает без него.
 
@@ -9,9 +9,9 @@
 Для проверки из PowerShell выполните
 
 ```powershell
-py -3 releaseguard.py examples/good
-py -3 releaseguard.py examples/bad
-py -3 releaseguard.py "D:\Builds\game.zip" --require index.html --strict --json
+py -3 distscout.py examples/good
+py -3 distscout.py examples/bad
+py -3 distscout.py "D:\Builds\game.zip" --require index.html --strict --json
 ```
 
 Вторая команда специально показывает три ошибки. CASE означает несовпадение регистра, MISSING указывает на отсутствующий файл, LOCAL_PATH означает путь к файлу на компьютере автора. Номер строки 0 относится к файлу целиком.

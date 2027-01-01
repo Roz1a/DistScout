@@ -1,4 +1,4 @@
-# ReleaseGuard
+# DistScout
 
 Check a static web build before shipping it. Point the scanner at a directory or a ZIP. It reads local files without extracting the archive, running the application or sending requests.
 
@@ -9,8 +9,8 @@ Check a static web build before shipping it. Point the scanner at a directory or
 Run from the downloaded project directory. On Windows replace `python` with `py -3` if needed.
 
 ```sh
-python releaseguard.py examples/good
-python releaseguard.py examples/bad
+python distscout.py examples/good
+python distscout.py examples/bad
 python gui.py
 ```
 
@@ -19,7 +19,7 @@ The second command intentionally exits 1. It reports a stylesheet case mismatch,
 ## Automate a release check
 
 ```sh
-python releaseguard.py dist.zip --require index.html --require assets/config.json --strict --json > report.json
+python distscout.py dist.zip --require index.html --require assets/config.json --strict --json > report.json
 ```
 
 Use the archive root as the site root. Repeat --require for dynamic assets. Paths use forward slashes and exact case. Exit 0 means no blocking findings, 1 means errors or strict warnings, 2 means the check could not complete. A scan failure in JSON mode has a failure string. Argument errors go to stderr.

@@ -8,7 +8,7 @@ import unittest
 import warnings
 import zipfile
 from unittest.mock import patch
-from releaseguard import scan
+from distscout import scan
 
 
 class TestScan(unittest.TestCase):
@@ -78,7 +78,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [self.zip])
 
     def test_limits(self):
-        with patch("releaseguard.MAX_FILE", 4), self.assertRaises(ValueError):
+        with patch("distscout.MAX_FILE", 4), self.assertRaises(ValueError):
             self.build([("i.html", "12345")])
 
     def test_required(self):
@@ -87,7 +87,7 @@ class TestScan(unittest.TestCase):
     def test_cli(self):
         for target, code, flags in [("examples/good", 0, []), ("examples/bad", 1, []),
                                     (self.root, 1, ["--strict"]), ("missing.zip", 2, [])]:
-            proc = subprocess.run([sys.executable, "releaseguard.py", str(target), "--json", *flags],
+            proc = subprocess.run([sys.executable, "distscout.py", str(target), "--json", *flags],
                                   capture_output=True)
             self.assertEqual(proc.returncode, code)
             self.assertIsInstance(json.loads(proc.stdout), dict)
@@ -120,6 +120,7 @@ class TestWindow(unittest.TestCase):
         root = gui.tk.Tk()
         self.addCleanup(root.destroy)
         app = gui.Viewer(root)
+        self.assertEqual(root.title(), "DistScout " + gui.VERSION)
         app.report = scan("examples/bad")
         app.refresh()
         root.update()
