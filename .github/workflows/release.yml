@@ -1,4 +1,4 @@
-name: Build DistScout 0.2.0
+name: Build DistScout 0.3.0
 on:
   workflow_dispatch:
   push:
@@ -23,7 +23,8 @@ jobs:
       - run: distscout examples/good --strict --require index.html
       - if: runner.os == 'Linux'
         run: |
-          xvfb-run -a python -m unittest -v
+          python -m pip install playwright
+          DS_BROWSER_TEST=1 xvfb-run -a python -m unittest -v
           xvfb-run -a python capture_demo.py
           python -m build --outdir out
           python -m twine check --strict out/*.whl out/*.tar.gz
@@ -38,12 +39,12 @@ jobs:
           if ($p.ExitCode) { exit 1 }
           $app = Start-Process "$env:LOCALAPPDATA\Programs\DistScout\DistScout.exe" -PassThru
           Start-Sleep 5
-          if ($app.HasExited -or $app.MainWindowTitle -ne 'DistScout 0.2.0') { throw 'Startup failed' }
+          if ($app.HasExited -or $app.MainWindowTitle -ne 'DistScout 0.3.0') { throw 'Startup failed' }
           Stop-Process -Id $app.Id
       - if: runner.os == 'macOS'
         run: |
           mkdir -p out
-          pkgbuild --component dist/DistScout.app --install-location /Applications --identifier io.github.roz1a.distscout --version 0.2.0 "out/DistScout-0.2.0-macOS-$(uname -m).pkg"
+          pkgbuild --component dist/DistScout.app --install-location /Applications --identifier io.github.roz1a.distscout --version 0.3.0 "out/DistScout-0.3.0-macOS-$(uname -m).pkg"
           sudo installer -pkg out/*.pkg -target /
           /Applications/DistScout.app/Contents/MacOS/DistScout &
           pid=$!
@@ -72,4 +73,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd out && sha256sum * > SHA256SUMS)
-          gh release create v0.2.0 --target "$GITHUB_SHA" --title "DistScout 0.2.0" --notes-file CHANGELOG.md out/*
+          gh release create v0.3.0 --target "$GITHUB_SHA" --title "DistScout 0.3.0" --notes-file CHANGELOG.md out/*

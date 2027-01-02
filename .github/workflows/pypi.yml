@@ -15,7 +15,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.2.0 -D packages -p '*.whl' -p '*.tar.gz' -p SHA256SUMS
+          gh release download v0.3.0 -D packages -p '*.whl' -p '*.tar.gz' -p SHA256SUMS
           cd packages
           sha256sum --check --ignore-missing SHA256SUMS
           mkdir ../dist
