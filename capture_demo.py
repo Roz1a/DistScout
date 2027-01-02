@@ -14,7 +14,9 @@ assert ui.report and ui.report["errors"] == 3
 out = Path("out")
 out.mkdir(exist_ok=True)
 frames = []
-for title, level in [("overview", "All"), ("warnings", "Warning")]:
+for title, level in [("overview", "All"), ("warnings", "Warning"), ("changes", "All")]:
+    if title == "changes":
+        ui.section.set("Changes")
     ui.level.set(level)
     row = ui.table.get_children()[0]
     ui.table.focus(row)

@@ -15,7 +15,10 @@ from zipfile import ZipFile
 from contextlib import nullcontext
 from distscout_js import javascript
 
-VERSION = "0.2.0"
+from distscout_audit import candidates, manifest, size_limit, inventory, summarize, compare
+from distscout_report import save_html
+
+VERSION = "0.3.0"
 MAX_FILE = 4 * 1024**2
 MAX_TOTAL = 64 * 1024**2
 CSS = re.compile(r"""(?i)url\(\s*['"]?([^'")]+?)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
@@ -55,6 +58,9 @@ class Page(HTMLParser):
             self.base = data.get("href")
         if tag == "style":
             self.in_style = True
+        for field in ("srcset", "imagesrcset"):
+            if data.get(field) and tag in ("source", "img", "link"):
+                self.refs.extend(candidates(data[field], line))
         for attr in ("src", "poster", "style", "href", "data"):
             value = data.get(attr)
             if not value:
@@ -101,7 +107,17 @@ def entries(root, archive):
                 yield item.relative_to(root).as_posix(), link or not item.is_file(), item
 
 
-def scan(target, required=()):
+def scan(target, required=(), *, baseline=None, duplicates=False, max_total=None, max_file=None):
+    report, current = _scan(target, required, duplicates, baseline is not None, max_total, max_file)
+    if baseline is not None:
+        previous, original = _scan(baseline, (), False, True, None, None)
+        if any(f["code"] in ("DUPLICATE", "UNSAFE_ENTRY", "EMPTY") for f in previous["findings"]):
+            raise ValueError("Baseline contains ambiguous entries or no files")
+        report["comparison"] = compare(original, current)
+    return report
+
+
+def _scan(target, required, duplicates, comparing, max_total, max_file):
     root = Path(target)
     issues, files = [], {}
     index = defaultdict(set)
@@ -130,6 +146,14 @@ def scan(target, required=()):
             files[name] = item
             index[key(name)].add(name)
 
+        sizes, digests = inventory(files, archive, comparing or duplicates)
+        stats = summarize(sizes, digests, duplicates)
+        if max_total is not None and stats["bytes"] > max_total:
+            report("TOTAL_SIZE", ".", f"{stats['bytes']} bytes exceeds {max_total}")
+        if max_file is not None:
+            for path, size in sizes.items():
+                if size > max_file:
+                    report("FILE_SIZE", path, f"{size} bytes exceeds {max_file}")
         for group in index.values():
             if len(group) > 1:
                 names = sorted(group)
@@ -141,7 +165,8 @@ def scan(target, required=()):
                 report("REQUIRED", name, "Required file is missing")
 
         for name, item in sorted(files.items()):
-            if not name.lower().endswith((".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".jsx")):
+            is_manifest = name.lower().endswith(".webmanifest") or posixpath.basename(name).lower() == "manifest.json"
+            if not is_manifest and not name.lower().endswith((".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".jsx")):
                 continue
             with (archive.open(item) if archive else item.open("rb")) as source:
                 raw = source.read(MAX_FILE + 1)
@@ -153,7 +178,9 @@ def scan(target, required=()):
             def js_issue(code, detail, line, warning=False):
                 report(code, name, detail, line, warning)
 
-            if name.lower().endswith((".js", ".mjs", ".cjs", ".jsx")):
+            if is_manifest:
+                refs = manifest(text, js_issue)
+            elif name.lower().endswith((".js", ".mjs", ".cjs", ".jsx")):
                 refs = javascript(text, js_issue)
             elif name.lower().endswith(".css"):
                 refs = styles(text)
@@ -177,7 +204,11 @@ def scan(target, required=()):
                 if LOCAL.match(value):
                     report("LOCAL_PATH", name, "Replace machine-specific URL with a relative path", line)
                     continue
-                url = urlsplit(value)
+                try:
+                    url = urlsplit(value)
+                except ValueError:
+                    report("INVALID_URL", name, "Malformed resource address", line)
+                    continue
                 if url.scheme or value.startswith("//"):
                     external += 1
                     continue
@@ -200,22 +231,30 @@ def scan(target, required=()):
                     else:
                         report("MISSING", name, resolved, line)
     if not checked:
-        report("NO_WEB", ".", "No HTML, CSS or JavaScript checked", warning=True)
+        report("NO_WEB", ".", "No HTML, CSS, JS or manifest checked", warning=True)
     issues.sort(key=lambda i: (i["path"], i["line"], i["code"], i["detail"]))
     return dict(version=VERSION, files=len(files), checked=checked, external=external,
-                errors=sum(i["level"] == "error" for i in issues), findings=issues)
+                errors=sum(i["level"] == "error" for i in issues), findings=issues, **stats), (sizes, digests)
 
 
 def main(argv=None):
     cli = argparse.ArgumentParser(prog="distscout", description=__doc__)
     cli.add_argument("target")
+    cli.add_argument("--compare", metavar="PREVIOUS", help="Compare file contents with a previous folder or ZIP")
+    cli.add_argument("--duplicates", action="store_true", help="Find identical nonempty files")
+    cli.add_argument("--max-total", type=size_limit, metavar="SIZE", help="Uncompressed budget, e.g. 10MiB")
+    cli.add_argument("--max-file", type=size_limit, metavar="SIZE", help="Per-file budget, e.g. 500KiB")
+    cli.add_argument("--html", metavar="OUTPUT", help="Write a standalone HTML report to a new file")
     cli.add_argument("--json", action="store_true")
     cli.add_argument("--strict", action="store_true", help="Fail on warnings too")
     cli.add_argument("--require", action="append", default=[], metavar="PATH")
     cli.add_argument("--version", action="version", version=VERSION)
     args = cli.parse_args(argv)
     try:
-        result = scan(args.target, args.require)
+        result = scan(args.target, args.require, baseline=args.compare, duplicates=args.duplicates,
+                      max_total=args.max_total, max_file=args.max_file)
+        if args.html:
+            save_html(result, args.html)
     except Exception as exc:
         print(json.dumps({"failure": str(exc)}) if args.json else "Scan failed: " + ascii(str(exc)),
               file=sys.stdout if args.json else sys.stderr)
@@ -226,7 +265,17 @@ def main(argv=None):
         for entry in result["findings"]:
             message = "{level} {code} {path}:{line}  {detail}".format(**entry)
             print("".join(c if c.isprintable() else repr(c)[1:-1] for c in message))
-        print("{files} files | {checked} HTML/CSS/JS | {external} non-local URLs skipped | {errors} errors".format(**result))
+        def show(text):
+            print("".join(c if c.isprintable() else repr(c)[1:-1] for c in text))
+
+        if "comparison" in result:
+            diff = result["comparison"]
+            for change in diff["changes"]:
+                show("{status} {path}  {delta:+} B".format(**change))
+            print(f"Size change: {diff['delta']:+} B")
+        for group in result["duplicates"]:
+            show(f"Duplicate copies ({group['extra_bytes']} B): " + ", ".join(group["paths"]))
+        print("{files} files | {bytes} B | {checked} documents | {external} non-local URLs skipped | {errors} errors".format(**result))
     return int(bool(result["errors"] or (args.strict and result["findings"])))
 
 

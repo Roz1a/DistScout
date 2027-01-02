@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "distscout"
-version = "0.2.0"
+version = "0.3.0"
 description = "Inspect web release folders and ZIPs for missing assets and broken JavaScript imports"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,4 +24,4 @@ distscout = "distscout:main"
 distscout-gui = "distscout_ui:main"
 
 [tool.setuptools]
-py-modules = ["distscout", "distscout_js", "distscout_ui"]
+py-modules = ["distscout", "distscout_js", "distscout_ui", "distscout_report", "distscout_audit"]

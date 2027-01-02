@@ -1,10 +1,10 @@
 [Setup]
 AppName=DistScout
-AppVersion=0.2.0
+AppVersion=0.3.0
 DefaultDirName={localappdata}\Programs\DistScout
 PrivilegesRequired=lowest
 OutputDir=out
-OutputBaseFilename=DistScout-0.2.0-Windows-x64
+OutputBaseFilename=DistScout-0.3.0-Windows-x64
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\DistScout.exe
